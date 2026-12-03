@@ -109,7 +109,27 @@ def foreground_alpha(img: np.ndarray, bg: np.ndarray, low: float | None = None,
             low = float(np.clip(low, 1.0, otsu * 0.5))
         if high is None:
             high = max(low + 1.0, otsu * 1.0)
-    return np.clip((de - low) / (high - low), 0, 1).astype(np.float32)
+    alpha = np.clip((de - low) / (high - low), 0, 1).astype(np.float32)
+    return fill_enclosed(alpha, de, low)
+
+
+def fill_enclosed(alpha: np.ndarray, de: np.ndarray, low: float) -> np.ndarray:
+    """Buracos FECHADOS da forma com cor diferente do fundo (creme dentro de um mascote sobre
+    branco, cinza-claro dentro de um contorno) são frente, não fundo: o Otsu global os perde
+    porque estão perto da cor do fundo. Buracos com a cor do fundo continuam transparentes."""
+    from scipy import ndimage as ndi
+    m = alpha > 0.5
+    holes = ndi.binary_fill_holes(m) & ~m
+    n, lab = cv2.connectedComponents(holes.astype(np.uint8), connectivity=4)
+    if n <= 1:
+        return alpha
+    thr = 6.0  # ΔE visível; não usar `low`, que é inflado pelos próprios pixels claros
+    med = ndi.median(de, lab, index=np.arange(1, n))
+    fill = np.zeros(n, bool)
+    fill[1:] = np.asarray(med) > thr
+    out = alpha.copy()
+    out[fill[lab]] = 1.0
+    return out
 
 
 def upscale(img: np.ndarray, factor: int, models_dir: str = "models") -> np.ndarray:

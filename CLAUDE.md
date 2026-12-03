@@ -95,5 +95,15 @@ input/  work/  output/
 - **Paleta x degradê**: a quantização parte um degradê em 2 cores chapadas com costura;
   `merge_gradient_regions` funde rótulos vizinhos cuja união é 1 gradiente (rmse ≤ 5, só
   pixels erodidos 2px). Atenção: `fit_best(tol=)` é tolerância RELATIVA ao melhor ajuste.
+- **Chapado x degradê (classify/palette_fit)**: critério = mediana do erro por pixel (rms por
+  canal) ≤ 2.2 — chapados ficam < 2, degradês nunca < ~3. Depois de achar k, continuar
+  subindo k enquanto a mediana cair > 25% (2 tons vizinhos parecidos no mesmo cluster).
+  Paleta tem prioridade sobre "1 degradê médio" (rmse > 3.5).
+- **Fundir cores em degradê só sem aresta**: força de aresta na fronteira / ΔE entre as cores;
+  faceta ≥ 0.23, degradê ~0.12 (corte 0.18). Limiar absoluto não separa.
+- **Buracos fechados com cor ≠ fundo são frente** (creme de mascote sobre branco):
+  `fill_enclosed`, limiar ΔE fixo 6 (o `low` do alpha é inflado pelos próprios pixels claros).
+- Partes minúsculas (< 3% da área) não viram logo próprio (pontos "•" de emblema).
+- Banco de testes: `python scripts/bench.py input/bench work/bench` (10 estilos de logo).
 - Traçado: potrace 1.16 nativo em `tools/potrace/` (~15× mais rápido que potracer), auto.
 

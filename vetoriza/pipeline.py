@@ -533,24 +533,60 @@ def add_banded(doc: SvgDoc, fg: np.ndarray, alpha: np.ndarray, bbox, gid: str,
     return {"facets": len(facets), "segments": nseg}
 
 
-def palette_fit(fg: np.ndarray, mask: np.ndarray, max_k: int = 8, tol: float = 6.0):
-    """Menor k cuja quantização (Lab) explica a região com rmse RGB <= tol. Retorna
-    (labels, palette, rmse) ou None se nem max_k cores bastarem (=> não é logo chapado)."""
-    core = _erode(mask, 2)  # miolo: pixels de transição da borda não viram "cores" extras
-    for k in range(1, max_k + 1):
+def _core(mask, erode=2, min_frac=0.25):
+    """Miolo erodido; em traços finos (texto pequeno) reduz a erosão p/ não sumir."""
+    for e in range(erode, -1, -1):
+        c = _erode(mask, e) if e else mask
+        if c.sum() >= max(30, min_frac * mask.sum()):
+            return c
+    return mask
+
+
+def palette_fit(fg: np.ndarray, mask: np.ndarray, max_k: int = 12, tol: float = 7.0,
+                med_tol: float = 2.2):
+    """Menor k cuja quantização (Lab) explica a região. Retorna (labels, palette, rmse) ou None.
+
+    Critério duplo: rmse RGB <= tol E mediana da distância por pixel <= med_tol. A mediana
+    separa logo chapado (pixels colados na cor do cluster; erro só na franja/ruído) de
+    degradê posterizado (erro espalhado por todos os pixels): chapados ficam < 2, degradês
+    reais nunca descem de ~3 mesmo com 12 cores."""
+    core = _core(mask, 2)  # miolo: pixels de transição da borda não viram "cores" extras
+
+    def q(k):
         labels, pal = quantize(fg, core, k)
-        err = np.sqrt(((fg[core].astype(np.float32) - pal[labels[core]].astype(np.float32)) ** 2).mean())
-        if err <= tol:
-            return labels, pal, float(err)
+        d = fg[core].astype(np.float32) - pal[labels[core]].astype(np.float32)
+        return (labels, pal, float(np.sqrt((d ** 2).mean())),
+                float(np.median(np.sqrt((d ** 2).mean(1)))))  # rms por canal, por pixel
+    for k in range(1, max_k + 1):
+        r = q(k)
+        if r[2] <= tol and r[3] <= med_tol:
+            # segue aumentando k enquanto a mediana ainda cai muito: duas cores parecidas
+            # (ex.: 2 tons de teal em facetas vizinhas) podem ter ficado no mesmo cluster
+            while k < max_k:
+                n = q(k + 1)
+                if n[3] >= 0.75 * r[3]:
+                    break
+                k, r = k + 1, n
+            return r[0], r[1], r[2]
     return None
 
 
-def merge_gradient_regions(fg, regs, inner, tol: float = 5.0, dil: int = 3):
+def _edge_strength(fg):
+    """Força de aresta (Sobel no Lab suavizado). Fronteira dentro de degradê ~5; aresta de faceta >=13."""
+    lab = cv2.cvtColor(cv2.GaussianBlur(fg, (0, 0), 1.0).astype(np.float32) / 255, cv2.COLOR_RGB2LAB)
+    gx = cv2.Sobel(lab, cv2.CV_32F, 1, 0, ksize=3) / 8
+    gy = cv2.Sobel(lab, cv2.CV_32F, 0, 1, ksize=3) / 8
+    return np.sqrt((gx ** 2 + gy ** 2).sum(-1))
+
+
+def merge_gradient_regions(fg, regs, inner, tol: float = 5.0, dil: int = 3, edge_ratio: float = 0.18):
     """Funde rótulos vizinhos que juntos são UM gradiente (ex.: degradê verde→ciano que a
     quantização partiu em 2 cores chapadas com costura). Guloso: aceita a fusão se o
     gradiente da união explica os pixels internos com rmse <= tol."""
     regs = list(regs)
     k = np.ones((2 * dil + 1,) * 2, np.uint8)
+    E = _edge_strength(fg)
+    k1 = np.ones((3, 3), np.uint8)
     changed = True
     while changed and len(regs) > 1:
         changed = False
@@ -560,6 +596,17 @@ def merge_gradient_regions(fg, regs, inner, tol: float = 5.0, dil: int = 3):
             for j in range(i + 1, len(regs)):
                 if not (di & regs[j]).any():
                     continue
+                # fronteira com aresta nítida (facetas chapadas) não é degradê: não funde
+                bd = cv2.dilate(regs[i].astype(np.uint8), k1).astype(bool) &                      cv2.dilate(regs[j].astype(np.uint8), k1).astype(bool) & inner
+                if bd.sum() >= 10:
+                    # aresta = salto concentrado: força na fronteira ~ diferença inteira entre as
+                    # cores (facetas: razão >= 0.23); num degradê o salto se espalha (cérebro: 0.12)
+                    ci = cv2.cvtColor(np.float32([[fg[regs[i] & inner].mean(0) / 255]]), cv2.COLOR_RGB2LAB)[0, 0]                         if (regs[i] & inner).any() else None
+                    cj = cv2.cvtColor(np.float32([[fg[regs[j] & inner].mean(0) / 255]]), cv2.COLOR_RGB2LAB)[0, 0]                         if (regs[j] & inner).any() else None
+                    if ci is not None and cj is not None:
+                        dij = float(np.linalg.norm(ci - cj))
+                        if float(np.median(E[bd])) > edge_ratio * dij:
+                            continue
                 u = _erode((regs[i] | regs[j]) & inner, 2)
                 if u.sum() < 30:
                     continue
@@ -586,7 +633,9 @@ def add_palette(doc: SvgDoc, fg: np.ndarray, alpha: np.ndarray, bbox, gid: str, 
     full[y0:y1, x0:x1] = a > 0.5
     labels = clean_labels(labels, min_area=min_area, iterations=2)
     regs = [labels == k for k in range(len(palette))]
-    regs = [r for r in regs if r.any()]
+    regs = [r for r in regs if (r & full).any()]
+    if not regs:  # traço fino demais p/ ter miolo: vira 1 camada
+        regs = [full.copy()]
     inner = _erode(full & (alpha > 0.9), 1)
     regs = merge_gradient_regions(fg, regs, inner, tol=grad_tol) if grad_tol else regs
     regs.sort(key=lambda r: -r.sum())

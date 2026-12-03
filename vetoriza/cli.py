@@ -21,17 +21,19 @@ from .gradient import fit_best
 from .svgbuild import SvgDoc, crop_viewbox, optimize_svgo
 
 
-def classify(fg, alpha, el_mask, flat_tol=7.0, palette_tol=6.0, max_k=6):
+def classify(fg, alpha, el_mask, flat_tol=7.0, palette_tol=7.0, max_k=12):
     """Retorna (modo, info). Ordem: gradiente simples < paleta chapada < sombreado."""
-    core = pipeline._erode(el_mask & (alpha > 0.9), 2)
-    if core.sum() < 30:
-        core = el_mask
+    core = pipeline._core(el_mask & (alpha > 0.9), 2)
     g = fit_best(fg, core, max_stops=3, tol=2.0)
-    if g["rmse"] <= flat_tol:
+    if g["rmse"] <= 3.5:  # 1 cor / 1 degradê explica com folga
         return "gradient", {"rmse": round(g["rmse"], 2), "fit": g["type"]}
     p = pipeline.palette_fit(fg, el_mask, max_k=max_k, tol=palette_tol)
-    if p is not None:
+    if p is not None and len(p[1]) == 1:
+        return "gradient", {"rmse": round(p[2], 2), "fit": "flat"}
+    if p is not None:  # poucas cores chapadas explicam melhor que um degradê "médio"
         return "palette", {"k": len(p[1]), "rmse": round(p[2], 2), "_p": p}
+    if g["rmse"] <= flat_tol:
+        return "gradient", {"rmse": round(g["rmse"], 2), "fit": g["type"]}
     return "banded", {"rmse_gradient": round(g["rmse"], 2)}
 
 
@@ -77,7 +79,7 @@ def main(argv=None) -> dict:
         m = np.zeros((H, W), bool); m[bb[1]:bb[3], bb[0]:bb[2]] = alpha[bb[1]:bb[3], bb[0]:bb[2]] > 0.5
         mode, info = classify(fg, alpha, m) if a.mode == "auto" else (a.mode, {})
         if mode == "palette" and "_p" not in info:
-            p = pipeline.palette_fit(fg, m, max_k=8, tol=8.0)
+            p = pipeline.palette_fit(fg, m, max_k=12, tol=8.0, med_tol=3.0)
             if p is None:
                 mode = "banded"
             else:

@@ -54,7 +54,7 @@ def crop(img: np.ndarray, bbox: tuple[int, int, int, int], pad: int = 0) -> np.n
     return img[max(0, y0 - pad):min(h, y1 + pad), max(0, x0 - pad):min(w, x1 + pad)]
 
 
-def group_logos(parts: list[dict], shape, ratio: float = 1.4) -> list[list[int]]:
+def group_logos(parts: list[dict], shape, ratio: float = 1.4, small_frac: float = 0.03) -> list[list[int]]:
     """Agrupa partes em logos por single-linkage: ordena as distâncias de fusão (MST) e corta no
     MAIOR salto relativo (d[k+1]/d[k] >= ratio). Ex.: letras a 25px, wordmark-slogan a 31px,
     ícone a 51px -> corte entre 31 e 51 -> {ícone}, {wordmark+slogan}. Sem salto claro -> 1 logo."""
@@ -96,5 +96,20 @@ def group_logos(parts: list[dict], shape, ratio: float = 1.4) -> list[list[int]]
     groups: dict[int, list[int]] = {}
     for i in range(n):
         groups.setdefault(find(i), []).append(i)
+    # grupos minúsculos (pontos "•", acentos, ruído) não são logos: juntam-se ao grupo mais próximo
+    gl = list(groups.values())
+    area = lambda g: sum(parts[i]["area"] for i in g)
+    big = max(area(g) for g in gl)
+    changed = True
+    while changed and len(gl) > 1:
+        changed = False
+        for g in sorted(gl, key=area):
+            if area(g) < small_frac * big:
+                others = [h for h in gl if h is not g]
+                near = min(others, key=lambda h: min(float(dts[i][0][dts[j][1]].min())
+                                                     for i in g for j in h))
+                near.extend(g); gl.remove(g); changed = True
+                break
+    groups = {k: g for k, g in enumerate(gl)}
     return sorted(groups.values(), key=lambda g: (min(parts[i]["bbox"][1] for i in g),
                                                    min(parts[i]["bbox"][0] for i in g)))
