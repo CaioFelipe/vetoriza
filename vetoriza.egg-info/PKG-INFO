@@ -1,0 +1,68 @@
+Metadata-Version: 2.4
+Name: vetoriza
+Version: 0.2.0
+Summary: Raster logo -> clean SVG, built to be driven by AI agents (MCP server + CLI)
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+Requires-Dist: numpy>=1.26
+Requires-Dist: opencv-python-headless>=4.9
+Requires-Dist: scikit-image>=0.22
+Requires-Dist: scipy>=1.11
+Requires-Dist: pillow>=10
+Requires-Dist: potracer>=0.0.4
+Requires-Dist: resvg_py>=0.5
+Requires-Dist: mcp>=1.2
+Provides-Extra: optimize
+Requires-Dist: torch>=2.0; extra == "optimize"
+
+# vetoriza
+
+Pipeline de vetorização de logos (raster → SVG) pensado para ser orquestrado por IA:
+toda a geometria vem de ferramentas (Potrace/OpenCV), e cada resultado é renderizado e
+comparado com o original (SSIM, ΔE2000, IoU, mapa de diferenças).
+
+## Instalação
+
+```bash
+pip install -r requirements.txt
+```
+
+Recomendado (≈15× mais rápido): baixe o [Potrace 1.16](https://potrace.sourceforge.net/#downloading)
+e extraia em `tools/potrace/` (ou defina `POTRACE_EXE`). Sem ele, usa `potracer` (Python puro).
+Opcional: `npx svgo` (Node) para otimizar os SVGs exportados.
+
+## Uso
+
+```bash
+python -m vetoriza imagem.png -o output              # automático
+python -m vetoriza imagem.png --groups "0;1,2"       # define quais partes formam cada logo
+python -m vetoriza imagem.png --mode banded --soften 3 --keep-bg
+```
+
+Saída: um SVG por logo (`output/<nome>[_i].svg`, + `_all.svg`) e relatório em
+`output/report/` (heatmap, render e métricas).
+
+### Estratégias (classificação automática por parte)
+
+| modo | quando | como |
+|---|---|---|
+| `gradient` | 1 cor ou 1 degradê explica a parte | contorno + preenchimento flat/linear/radial ajustado |
+| `palette` | poucas cores chapadas (degradês vizinhos são fundidos) | uma camada por cor, partição sem frestas |
+| `banded` | sombreados, fitas, linhas de brilho | facetas de tom nítidas + segmentos suaves dentro de cada faceta |
+
+## Estrutura
+
+```
+vetoriza/
+  preprocess.py  fundo, alpha suave, unmix de bordas, quantização
+  segment.py     elementos, agrupamento de logos
+  trace.py       Potrace sobre alpha superamostrado (bordas sub-pixel)
+  gradient.py    ajuste de gradientes
+  pipeline.py    estratégias (gradient / palette / banded / ...)
+  svgbuild.py    montagem do SVG, recorte de viewBox, SVGO
+  compare.py     render (resvg), métricas, heatmap
+  cli.py         comando genérico
+scripts/         receitas específicas e testes
+```
+
+Detalhes do fluxo de orquestração e lições aprendidas: [CLAUDE.md](CLAUDE.md).

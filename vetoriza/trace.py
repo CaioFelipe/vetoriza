@@ -30,6 +30,9 @@ def potrace_exe() -> str | None:
     cands = [os.environ.get("POTRACE_EXE", "")]
     cands += glob.glob(os.path.join(_ROOT, "tools", "potrace", "**", "potrace.exe"), recursive=True)
     cands += glob.glob(os.path.join(_ROOT, "tools", "potrace", "**", "potrace"), recursive=True)
+    home = os.path.join(os.path.expanduser("~"), ".vetoriza", "potrace")  # vetoriza-setup
+    cands += glob.glob(os.path.join(home, "**", "potrace.exe"), recursive=True)
+    cands += glob.glob(os.path.join(home, "**", "potrace"), recursive=True)
     cands.append(shutil.which("potrace") or "")
     exe = next((c for c in cands if c and os.path.isfile(c)), None)
     _EXE_CACHE.append(exe)

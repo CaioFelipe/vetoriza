@@ -1,0 +1,11 @@
+numpy>=1.26
+opencv-python-headless>=4.9
+scikit-image>=0.22
+scipy>=1.11
+pillow>=10
+potracer>=0.0.4
+resvg_py>=0.5
+mcp>=1.2
+
+[optimize]
+torch>=2.0

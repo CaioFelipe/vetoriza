@@ -43,6 +43,54 @@ def parse_groups(spec: str | None, n: int) -> list[list[int]]:
     return [[int(x) for x in g.split(",") if x.strip()] for g in spec.split(";") if g.strip()]
 
 
+def parse_part_modes(spec: str | None) -> dict[int, str]:
+    out = {}
+    for item in (spec or "").split(","):
+        if ":" in item:
+            i, m = item.split(":", 1)
+            out[int(i)] = m.strip()
+    return out
+
+
+def analyze(image: str, gap: int | None = None, min_area: int = 50, mode: str = "auto",
+            part_modes: dict[int, str] | None = None, verbose: bool = True) -> dict:
+    """Fundo, alpha, partes (elementos), estratégia por parte e agrupamento automático em logos."""
+    img = preprocess.load_rgb(image); H, W = img.shape[:2]
+    bg = preprocess.estimate_background(img)
+    alpha = preprocess.foreground_alpha(img, bg)
+    fg = np.clip(preprocess.unmix_foreground(img, bg, alpha), 0, 255).astype(np.uint8)
+    gap = gap or max(4, round(0.01 * max(H, W)))
+    els = segment.find_elements(alpha > 0.5, gap=gap, min_area=min_area)
+    if verbose:
+        print(f"{len(els)} parte(s) (gap={gap}):")
+    pad = 3
+    per_el, elements = [], []
+    for i, e in enumerate(els):
+        x0, y0, x1, y1 = e["bbox"]
+        bb = (max(x0 - pad, 0), max(y0 - pad, 0), min(x1 + pad, W), min(y1 + pad, H))
+        m = np.zeros((H, W), bool); m[bb[1]:bb[3], bb[0]:bb[2]] = alpha[bb[1]:bb[3], bb[0]:bb[2]] > 0.5
+        want = (part_modes or {}).get(i, mode)
+        md, info = classify(fg, alpha, m) if want == "auto" else (want, {})
+        if md == "palette" and "_p" not in info:
+            p = pipeline.palette_fit(fg, m, max_k=12, tol=8.0, med_tol=3.0)
+            if p is None:
+                md = "banded"
+            else:
+                info["_p"] = p
+        per_el.append((bb, m, md, info))
+        pub = {k: v for k, v in info.items() if k != "_p"}
+        if verbose:
+            print(f"  [{i}] bbox={e['bbox']} modo={md} {pub}")
+        elements.append({"index": i, "bbox": list(map(int, e["bbox"])), "area": int(e["area"]),
+                         "mode": md, **pub})
+    groups = segment.group_logos(els, (H, W))
+    bgc = bg[0, 0] if np.allclose(bg, bg[0, 0]) else bg.reshape(-1, 3).mean(0)
+    return {"img": img, "bg": bg, "alpha": alpha, "fg": fg, "els": els, "per_el": per_el,
+            "elements": elements, "groups": groups, "gap": gap,
+            "background": "#%02x%02x%02x" % tuple(int(v) for v in bgc),
+            "background_uniform": bool(np.allclose(bg, bg[0, 0]))}
+
+
 def main(argv=None) -> dict:
     ap = argparse.ArgumentParser(prog="vetoriza", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -57,37 +105,19 @@ def main(argv=None) -> dict:
                     help="força a estratégia para todos os elementos")
     ap.add_argument("--soften", type=float, default=3.0, help="desfoque interno (banded)")
     ap.add_argument("--keep-bg", action="store_true", help="inclui o fundo (gradiente ajustado)")
+    ap.add_argument("--part-mode", help='estratégia por parte, ex: "0:palette,2:banded" (sobrepõe --mode)')
     ap.add_argument("--min-area", type=int, default=50)
     a = ap.parse_args(argv)
 
     t0 = time.time()
     out = Path(a.out); rep = out / "report"; rep.mkdir(parents=True, exist_ok=True)
     name = a.name or Path(a.image).stem
-    img = preprocess.load_rgb(a.image); H, W = img.shape[:2]
-    bg = preprocess.estimate_background(img)
-    alpha = preprocess.foreground_alpha(img, bg)
-    fg = np.clip(preprocess.unmix_foreground(img, bg, alpha), 0, 255).astype(np.uint8)
-    gap = a.gap or max(4, round(0.01 * max(H, W)))
-    els = segment.find_elements(alpha > 0.5, gap=gap, min_area=a.min_area)
-    print(f"{len(els)} parte(s) (gap={gap}):")
-    pad = 3
-    summary = {"image": a.image, "elements": [], "files": []}
-    per_el = []
-    for i, e in enumerate(els):
-        x0, y0, x1, y1 = e["bbox"]
-        bb = (max(x0 - pad, 0), max(y0 - pad, 0), min(x1 + pad, W), min(y1 + pad, H))
-        m = np.zeros((H, W), bool); m[bb[1]:bb[3], bb[0]:bb[2]] = alpha[bb[1]:bb[3], bb[0]:bb[2]] > 0.5
-        mode, info = classify(fg, alpha, m) if a.mode == "auto" else (a.mode, {})
-        if mode == "palette" and "_p" not in info:
-            p = pipeline.palette_fit(fg, m, max_k=12, tol=8.0, med_tol=3.0)
-            if p is None:
-                mode = "banded"
-            else:
-                info["_p"] = p
-        per_el.append((bb, m, mode, info))
-        print(f"  [{i}] bbox={e['bbox']} modo={mode} {({k: v for k, v in info.items() if k != '_p'})}")
-        summary["elements"].append({"index": i, "bbox": list(map(int, e["bbox"])), "mode": mode,
-                                    **{k: v for k, v in info.items() if k != "_p"}})
+    ctx = analyze(a.image, gap=a.gap, min_area=a.min_area, mode=a.mode,
+                  part_modes=parse_part_modes(a.part_mode))
+    img, bg, alpha, fg = ctx["img"], ctx["bg"], ctx["alpha"], ctx["fg"]
+    els, per_el = ctx["els"], ctx["per_el"]
+    H, W = img.shape[:2]
+    summary = {"image": a.image, "elements": ctx["elements"], "files": []}
 
     def draw(doc, i):
         bb, m, mode, info = per_el[i]
@@ -112,7 +142,7 @@ def main(argv=None) -> dict:
             d.add_rect(0, 0, W, H, fill_from_fit(d, bgfit, "bg"), id="background")
         return d
 
-    groups = parse_groups(a.groups, len(els)) if a.groups else segment.group_logos(els, (H, W))
+    groups = parse_groups(a.groups, len(els)) if a.groups else ctx["groups"]
     print(f"logos: {groups}" + ("" if a.groups else "  (auto; use --groups p/ mudar)"))
     summary["logos"] = groups
     full_doc = new_doc()
@@ -137,7 +167,9 @@ def main(argv=None) -> dict:
         size = (out / f"{fn}.svg").stat().st_size
         print(f"  -> {out / (fn + '.svg')}  {size / 1024:.1f} KB  "
               f"dE={r['de_mean']:.2f} p95={r['de_p95']:.1f} IoU={r.get('iou', 0):.3f}")
-        summary["files"].append({"file": str(out / f"{fn}.svg"), "elements": grp, "bytes": size,
+        summary["files"].append({"file": str(out / f"{fn}.svg"), "full_svg": str(rep / f"{fn}_full.svg"),
+                                 "heatmap": str(rep / f"{fn}_heatmap.png"),
+                                 "bbox": [int(v) for v in bb], "elements": grp, "bytes": size,
                                  **{k: round(v, 4) for k, v in r.items()}})
     if len(groups) > 1:
         for i in range(len(els)):

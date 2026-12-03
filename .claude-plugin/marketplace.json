@@ -1,0 +1,11 @@
+{
+  "name": "vetoriza",
+  "owner": { "name": "Caio Lopes" },
+  "plugins": [
+    {
+      "name": "vetoriza",
+      "source": "./",
+      "description": "Raster logo -> clean SVG (MCP tools + skill)."
+    }
+  ]
+}
