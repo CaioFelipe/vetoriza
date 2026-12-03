@@ -1,4 +1,0 @@
-[console_scripts]
-vetoriza = vetoriza.cli:main
-vetoriza-mcp = vetoriza.mcp_server:main
-vetoriza-setup = vetoriza.setup_potrace:main

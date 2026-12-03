@@ -6,3 +6,6 @@ models/
 tools/
 .venv/
 .claude/settings.local.json
+build/
+*.egg-info/
+dist/
