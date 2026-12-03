@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+work/
+output/
+models/
+tools/
+.venv/
+.claude/settings.local.json
