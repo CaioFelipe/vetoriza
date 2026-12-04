@@ -7,7 +7,7 @@ name = "vetoriza"
 version = "0.2.0"
 description = "Raster logo -> clean SVG, built to be driven by AI agents (MCP server + CLI)"
 readme = "README.md"
-license = "PolyForm-Noncommercial-1.0.0"
+license = "LicenseRef-MIT-Commons-Clause"
 license-files = ["LICENSE.md"]
 requires-python = ">=3.10"
 dependencies = [

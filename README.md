@@ -10,7 +10,7 @@ The tools trace the geometry. The agent picks the parameters, looks at the resul
 [![MCP](https://img.shields.io/badge/MCP-server-6E56CF)](https://modelcontextprotocol.io/)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-D97757)](#claude-code)
 [![Potrace](https://img.shields.io/badge/geometry-Potrace%20%2B%20OpenCV-2E6EE6)](https://potrace.sourceforge.net/)
-[![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-555)](LICENSE.md)
+[![License: MIT + Commons Clause](https://img.shields.io/badge/license-MIT%20%2B%20Commons%20Clause-555)](LICENSE.md)
 
 <img src="docs/showcase.png" alt="Six logos, each shown as the original PNG next to the generated SVG: origami bird, fox mascot, gradient rings, coffee emblem, 3D ribbon V and a rocket in negative space" width="100%">
 
@@ -190,11 +190,16 @@ vetoriza/
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md). You can use, study, modify and share vetoriza
-for any **noncommercial** purpose: personal projects, study, research, hobby work, and use
-by nonprofits, schools and public institutions. **Selling it, or using it for commercial
-purposes, is not allowed** without written permission. To ask for a commercial license,
+[MIT with the Commons Clause](LICENSE.md).
+
+- ✅ **Allowed:** using vetoriza for any purpose, including paid client work. Vectorize logos for
+  your clients and charge for it; the SVGs you create are yours. You can also modify it and
+  share it for free.
+- 🚫 **Not allowed:** selling vetoriza itself. That covers copies, modified versions, products
+  built on it, and a paid hosted service or API where people vectorize their own images.
+
+For anything else, including a commercial license,
 [open an issue](https://github.com/CaioFelipe/vetoriza/issues).
 
-Third-party components keep their own licenses. In particular, [potrace](https://potrace.sourceforge.net/)
+Third-party components keep their own licenses. [potrace](https://potrace.sourceforge.net/)
 (GPL) is not bundled: it is downloaded from its official site and runs as a separate program.
