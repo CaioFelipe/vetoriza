@@ -81,8 +81,8 @@ def _potrace_note() -> str | None:
     from .trace import potrace_exe
     if potrace_exe():
         return None
-    return ("potrace binary not found: using the pure-Python fallback (~15x slower). "
-            "Run `vetoriza-setup` (downloads the official binary) or apt/brew install potrace.")
+    return ("potrace binary not found yet: vectorize_logo downloads the official binary on first "
+            "use (needs internet). Offline: apt/brew install potrace or set $POTRACE_EXE.")
 
 
 # ---------------------------------------------------------------- tools

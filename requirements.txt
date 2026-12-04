@@ -3,7 +3,7 @@ opencv-python>=4.10
 scikit-image>=0.24
 scipy>=1.13
 pillow>=10
-potracer>=0.0.4
+# potracer>=0.0.4  # opcional (GPL); o padrão é o binário oficial do potrace
 resvg_py>=0.5
 # opcional: otimizador conjunto de gradientes (vetoriza/optimize.py)
 # torch>=2.0

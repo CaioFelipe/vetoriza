@@ -3,6 +3,7 @@
   "version": "0.2.0",
   "description": "Vectorize raster logos (PNG/JPG) into clean SVG: MCP tools to analyze, vectorize and visually verify, with the workflow guide built in.",
   "author": { "name": "Caio Lopes" },
+  "license": "PolyForm-Noncommercial-1.0.0",
   "repository": "https://github.com/CaioFelipe/vetoriza",
   "keywords": ["svg", "vectorization", "logo", "potrace", "mcp"],
   "mcpServers": {

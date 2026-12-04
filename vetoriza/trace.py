@@ -1,4 +1,4 @@
-"""Tracing: bitmap/alpha -> SVG path data (potracer), colour tracing (vtracer)."""
+"""Tracing: bitmap/alpha -> SVG path data (official potrace binary; potracer as optional fallback)."""
 from __future__ import annotations
 
 import os
@@ -35,8 +35,24 @@ def potrace_exe() -> str | None:
     cands += glob.glob(os.path.join(home, "**", "potrace"), recursive=True)
     cands.append(shutil.which("potrace") or "")
     exe = next((c for c in cands if c and os.path.isfile(c)), None)
-    _EXE_CACHE.append(exe)
+    if exe:
+        _EXE_CACHE.append(exe)
     return exe
+
+
+def ensure_potrace() -> str | None:
+    """Binário do potrace; se faltar, baixa uma vez (vetoriza-setup). None se não der."""
+    exe = potrace_exe()
+    if exe or os.environ.get("VETORIZA_NO_DOWNLOAD"):
+        return exe
+    import sys
+    try:
+        from .setup_potrace import download
+        print("potrace não encontrado: baixando o binário oficial (uma vez)...", file=sys.stderr)
+        download()
+    except (Exception, SystemExit) as e:  # sem rede / plataforma sem binário
+        print(f"falha ao baixar o potrace: {e}", file=sys.stderr)
+    return potrace_exe()
 
 
 def _f(v: float) -> str:
@@ -55,7 +71,7 @@ def trace_mask(mask: np.ndarray, scale: float = 1.0, offset: tuple[float, float]
     """
     backend = backend or BACKEND
     if backend in ("auto", "potrace"):
-        exe = potrace_exe()
+        exe = ensure_potrace()
         if exe:
             try:
                 return _trace_mask_cli(exe, mask, scale, offset, turdsize, alphamax, opttolerance)
@@ -65,7 +81,9 @@ def trace_mask(mask: np.ndarray, scale: float = 1.0, offset: tuple[float, float]
         elif backend == "potrace":
             raise RuntimeError("potrace binary not found (tools/potrace, $POTRACE_EXE or PATH)")
     if potrace is None:
-        raise RuntimeError("no tracing backend available")
+        raise RuntimeError("potrace binary not found and could not be downloaded. Run "
+                           "`vetoriza-setup`, install potrace (apt/brew) or set $POTRACE_EXE; "
+                           "or install the pure-Python fallback: pip install 'vetoriza[pure-python]'")
     bm = potrace.Bitmap(np.ascontiguousarray(~mask.astype(bool)))  # potracer inverts: pass ~mask
     plist = bm.trace(turdsize=turdsize, turnpolicy=potrace.POTRACE_TURNPOLICY_MINORITY,
                      alphamax=alphamax, opticurve=True, opttolerance=opttolerance)

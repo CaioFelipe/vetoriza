@@ -2,8 +2,10 @@
 
     vetoriza-setup          # ou: python -m vetoriza.setup_potrace
 
-Sem ele o vetoriza usa o potracer (Python puro), ~15x mais lento. Em Linux/macOS também
-serve `apt install potrace` / `brew install potrace` (fica no PATH).
+O vetoriza chama esse download sozinho na primeira vez que precisa traçar (ensure_potrace);
+rodar antes só evita a espera. Em Linux/macOS também serve `apt install potrace` /
+`brew install potrace` (fica no PATH). O potrace roda como programa separado (GPL), não é
+embutido no vetoriza.
 """
 from __future__ import annotations
 
@@ -30,11 +32,8 @@ def _asset() -> str:
     raise SystemExit(f"Sem binário pronto para {s}/{m}: instale potrace pelo gerenciador de pacotes.")
 
 
-def main() -> None:
-    from .trace import potrace_exe
-    if (exe := potrace_exe()):
-        print(f"potrace já disponível: {exe}")
-        return
+def download() -> str:
+    """Baixa e extrai o binário; devolve o caminho do executável."""
     name = _asset()
     print(f"baixando {BASE + name} ...", file=sys.stderr)
     req = urllib.request.Request(BASE + name, headers={"User-Agent": "vetoriza-setup"})
@@ -48,9 +47,16 @@ def main() -> None:
     for p in DEST.rglob("potrace*"):
         if p.is_file() and p.name in ("potrace", "potrace.exe"):
             p.chmod(0o755)
-            print(f"ok: {p}")
-            return
+            return str(p)
     raise SystemExit("download ok, mas o executável não foi encontrado")
+
+
+def main() -> None:
+    from .trace import potrace_exe
+    if (exe := potrace_exe()):
+        print(f"potrace já disponível: {exe}")
+        return
+    print(f"ok: {download()}")
 
 
 if __name__ == "__main__":

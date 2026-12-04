@@ -118,5 +118,5 @@ input/  work/  output/
   `fill_enclosed`, limiar ΔE fixo 6 (o `low` do alpha é inflado pelos próprios pixels claros).
 - Partes minúsculas (< 3% da área) não viram logo próprio (pontos "•" de emblema).
 - Banco de testes: `python scripts/bench.py input/bench work/bench` (10 estilos de logo).
-- Traçado: potrace 1.16 nativo em `tools/potrace/` (~15× mais rápido que potracer), auto.
+- Traçado: binário oficial do potrace 1.16 (`tools/potrace/`, `~/.vetoriza/potrace`, PATH ou `$POTRACE_EXE`); baixado sozinho no 1º uso (`ensure_potrace`). potracer (GPL, ~15× mais lento) é só extra opcional `[pure-python]`: não pode ser dependência obrigatória por causa da licença não comercial.
 

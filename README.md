@@ -10,6 +10,7 @@ The tools trace the geometry. The agent picks the parameters, looks at the resul
 [![MCP](https://img.shields.io/badge/MCP-server-6E56CF)](https://modelcontextprotocol.io/)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-plugin-D97757)](#claude-code)
 [![Potrace](https://img.shields.io/badge/geometry-Potrace%20%2B%20OpenCV-2E6EE6)](https://potrace.sourceforge.net/)
+[![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20Noncommercial-555)](LICENSE.md)
 
 <img src="docs/showcase.png" alt="Six logos, each shown as the original PNG next to the generated SVG: origami bird, fox mascot, gradient rings, coffee emblem, 3D ribbon V and a rocket in negative space" width="100%">
 
@@ -63,15 +64,12 @@ The full guide is also exposed as the resource `vetoriza://guide` ([vetoriza/AGE
 ### Before you start
 
 - Install [**uv**](https://docs.astral.sh/uv/). `uvx` builds the environment on first run. Python ≥ 3.10 with pip also works.
-- Run the setup **once**. It downloads the official potrace binary, about 15× faster than the pure-Python fallback:
+- Optional: run the setup once. It installs the dependencies and downloads the official [potrace](https://potrace.sourceforge.net/) binary, so the first vectorization doesn't have to wait. Without it, both happen automatically on first use. Offline? `apt install potrace` / `brew install potrace`.
   ```bash
   uvx --from git+https://github.com/CaioFelipe/vetoriza vetoriza-setup
   ```
 - Optional: Node.js, so `npx svgo` can shrink the SVGs.
 - Raise your agent's MCP tool timeout to **≥ 600 s** wherever it can be changed.
-
-> [!NOTE]
-> The repository is private, so `git+https` uses your git credentials. Or clone it and pass the local path: `uvx --from /path/to/vetoriza …`
 
 <a id="claude-code"></a>
 <details open>
@@ -144,7 +142,6 @@ tool_timeout_sec = 600
 
 ```bash
 pip install git+https://github.com/CaioFelipe/vetoriza
-vetoriza-setup
 # MCP server command: vetoriza-mcp
 ```
 </details>
@@ -190,3 +187,14 @@ vetoriza/
 - **Test set:** `input/bench/` holds 10 logo styles. `python scripts/bench.py input/bench work/bench` writes original | vector sheets.
 - **README images:** `python scripts/readme_images.py` regenerates them.
 - **Internals:** [AGENTS.md](AGENTS.md) covers the pipeline design, the strategies and the lessons learned along the way.
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md). You can use, study, modify and share vetoriza
+for any **noncommercial** purpose: personal projects, study, research, hobby work, and use
+by nonprofits, schools and public institutions. **Selling it, or using it for commercial
+purposes, is not allowed** without written permission. To ask for a commercial license,
+[open an issue](https://github.com/CaioFelipe/vetoriza/issues).
+
+Third-party components keep their own licenses. In particular, [potrace](https://potrace.sourceforge.net/)
+(GPL) is not bundled: it is downloaded from its official site and runs as a separate program.

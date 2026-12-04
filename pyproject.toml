@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "vetoriza"
 version = "0.2.0"
 description = "Raster logo -> clean SVG, built to be driven by AI agents (MCP server + CLI)"
 readme = "README.md"
+license = "PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE.md"]
 requires-python = ">=3.10"
 dependencies = [
   "numpy>=1.26",
@@ -14,13 +16,14 @@ dependencies = [
   "scikit-image>=0.22",
   "scipy>=1.11",
   "pillow>=10",
-  "potracer>=0.0.4",
   "resvg_py>=0.5",
   "mcp>=1.2",
 ]
 
 [project.optional-dependencies]
 optimize = ["torch>=2.0"]
+# fallback em Python puro (GPL): só se o binário do potrace não puder ser usado
+pure-python = ["potracer>=0.0.4"]
 
 [project.scripts]
 vetoriza = "vetoriza.cli:main"
