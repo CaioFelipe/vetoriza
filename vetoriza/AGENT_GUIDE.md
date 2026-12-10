@@ -30,7 +30,7 @@ hand-patch `d="..."` attributes, do not draw shapes "by eye".
 |---|---|---|
 | `gradient` | one solid color or one smooth gradient (text, wordmarks, mono icons) | 1 path + 1 fill, tiny file |
 | `palette` | flat multicolor (≤ 12 colors): flat logos, badges, cartoon mascots | 1 layer per color; neighbouring colors that form a gradient are merged into a gradient fill |
-| `banded` | shaded / 3D / ribbons / glossy highlights | crisp tone facets + softly blended segments (uses SVG blur filters) |
+| `banded` | shaded / 3D / ribbons / glossy highlights | clean gradient pieces + seamless 2D overlap-blended base + multi-tier feathered highlights & creases (uses SVG blur filters) |
 
 ## What to change when something looks wrong
 | symptom | fix |

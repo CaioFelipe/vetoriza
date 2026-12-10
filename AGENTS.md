@@ -67,11 +67,13 @@ input/  work/  output/
   regiões delimitadas por arestas reais (SLIC + fusão hierárquica por força de aresta,
   `merge_thresh` ~0.12), subdivididas recursivamente (k-means Lab+posição) até rmse ≤ `max_rmse`;
   `soften` aplica feGaussianBlur só no interior (1.0–2.0) para costuras invisíveis.
-- **`add_banded` — PADRÃO para sombreados/fitas (com linhas de brilho).** Hierarquia
-  nítido/suave: peças por arestas → facetas de tom (`split_tone`: Otsu no L suavizado, só
-  pixels internos) = fronteiras NÍTIDAS (linhas de brilho/chanfro), cada faceta é um clipPath →
-  segmentos ao longo da fita dentro da faceta com feGaussianBlur preso no clip da faceta
-  (emendas somem sem borrar as linhas de brilho).
+- **`add_banded` — PADRÃO para sombreados/fitas/3D com brilho e reflexo.** Separa componentes
+  conexos (1 gradiente limpo quando `rmse <= 4.5`) e sobreposições limpas de gradientes distintos
+  (`_try_clean_gradient_split`, sem serrilhado de SLIC nem cortes Otsu em degradês suaves).
+  Para superfícies 3D/sombreadas: base contínua por patches Voronoi 2D com ajuste sobreposto
+  (`_fit_overlap_gradient`, continuidade C0) + `feGaussianBlur` proporcional ao espaçamento,
+  seguida por 3 níveis de brilho/reflexo especular e vincos escuros por resíduo exato via `resvg`
+  (`_add_residual_highlights`, preenchidos com a cor/gradiente real e feather proporcional à largura).
 - `add_palette` — logos chapados multicor: uma camada por cor, partição completa.
 - `add_structured(mode="sweep")` — fitas sem linhas de brilho (tudo suave). Peças por arestas
   (`object_thresh` 0.2) → cada peça cortada em segmentos ao longo do esqueleto
