@@ -45,7 +45,7 @@ Each part of the image gets its own strategy, chosen automatically. The agent ca
 |---|---|---|
 | **`gradient`** | solid color or one smooth gradient: wordmarks, mono icons | 1 path + 1 fitted flat/linear/radial fill, a few KB |
 | **`palette`** | flat multicolor (≤ 12 colors): flat logos, badges, mascots | 1 layer per color, no gaps between layers; neighbouring colors with no edge between them merge into a gradient |
-| **`banded`** | shaded, 3D, ribbons, glossy highlights | sharp tone facets plus softly blended segments |
+| **`banded`** | shaded, 3D, ribbons, glossy highlights | clean gradient pieces + seamless 2D overlap-blended base + multi-tier feathered highlights & creases |
 
 Quality gate for every logo: **IoU ≥ 0.97** (shape) and **ΔE2000 ≤ 5** (color), plus a visual check of the zoomed render. A good metric with a visible seam still fails.
 

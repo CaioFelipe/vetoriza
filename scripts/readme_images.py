@@ -2,11 +2,27 @@
 
     python scripts/readme_images.py
 """
-import re, sys, cv2, numpy as np
+import os, re, sys, cv2, numpy as np
+from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, ".")
 from vetoriza import compare
-F = lambda s, b=False: ImageFont.truetype("C:/Windows/Fonts/" + ("segoeuib.ttf" if b else "segoeui.ttf"), s)
+
+
+def F(s, b=False):
+    cands = (
+        ["C:/Windows/Fonts/segoeuib.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+         "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]
+        if b else
+        ["C:/Windows/Fonts/segoeui.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+         "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"]
+    )
+    for p in cands:
+        if os.path.isfile(p):
+            return ImageFont.truetype(p, s)
+    return ImageFont.load_default()
+
+
 INK, MUTE, LINE = (24, 28, 38), (110, 116, 130), (226, 229, 235)
 
 # ---------- showcase grid
@@ -37,7 +53,10 @@ x0, y0, w, h, name = 470, 110, 220, 130, "08_badge_emblem"
 img = cv2.cvtColor(cv2.imread(f"input/bench/{name}.png"), cv2.COLOR_BGR2RGB)
 z = 1000 // w
 crop = cv2.resize(img[y0:y0+h, x0:x0+w], None, fx=z, fy=z, interpolation=cv2.INTER_NEAREST)
-svg = open(f"work/bench/{name}/report/{name}_all_raw.svg", encoding="utf-8").read()
+svg_p = Path(f"work/bench/{name}/report/{name}_all_raw.svg")
+if not svg_p.exists():
+    svg_p = Path(f"work/bench/{name}/report/{name}_full.svg")
+svg = svg_p.read_text(encoding="utf-8")
 m = re.search(r"<svg\b[^>]*>", svg)
 tag = re.sub(r'\s(width|height|viewBox)="[^"]*"', "", m.group(0))[:-1] + f' width="{w*z}" height="{h*z}" viewBox="{x0} {y0} {w} {h}">'
 vec = compare.render_svg(svg[:m.start()] + tag + svg[m.end():], w * z, h * z)
