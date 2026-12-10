@@ -9,7 +9,7 @@ from .preprocess import clean_labels, quantize
 from .svgbuild import SvgDoc, fill_from_fit
 from .trace import trace_soft_alpha
 
-EDGE_SMOOTH = 0.9    # sigma (px originais) aplicado ao alpha antes do limiar
+EDGE_SMOOTH = 0.65   # sigma (px originais) aplicado ao alpha antes do limiar
 REGION_SMOOTH = 1.6  # idem para máscaras de regiões internas
 
 
@@ -27,12 +27,12 @@ def _fit(fg, mask, max_stops, tol, erode=1):
 
 def add_flat_or_gradient(doc: SvgDoc, fg: np.ndarray, alpha: np.ndarray, bbox, gid: str,
                          upsample: int = 6, max_stops: int = 3, tol: float = 3.0,
-                         threshold: float = 0.5, opttolerance: float = 0.5) -> dict:
+                         threshold: float = 0.5, opttolerance: float = 0.35) -> dict:
     """Elemento de cor única ou gradiente simples: contorno pelo alpha + 1 preenchimento ajustado."""
     x0, y0, x1, y1 = bbox
     a = alpha[y0:y1, x0:x1]
     d = trace_soft_alpha(a, threshold, upsample, offset=(x0, y0), smooth=EDGE_SMOOTH,
-                         opttolerance=opttolerance, alphamax=1.1)
+                         opttolerance=opttolerance, alphamax=1.0)
     mask = np.zeros(alpha.shape, bool)
     mask[y0:y1, x0:x1] = a > 0.5
     fit = _fit(fg, mask, max_stops, tol, erode=2)
@@ -925,6 +925,15 @@ def palette_fit(fg: np.ndarray, mask: np.ndarray, max_k: int = 12, tol: float = 
     reais nunca descem de ~3 mesmo com 12 cores."""
     core = _core(mask, 2)  # miolo: pixels de transição da borda não viram "cores" extras
 
+    def _min_pal_de(pal: np.ndarray) -> float:
+        if len(pal) < 2:
+            return 999.0
+        lab = cv2.cvtColor(pal[None].astype(np.float32) / 255.0, cv2.COLOR_RGB2LAB)[0]
+        diff = lab[:, None, :] - lab[None, :, :]
+        dist = np.sqrt((diff ** 2).sum(-1))
+        np.fill_diagonal(dist, 999.0)
+        return float(dist.min())
+
     def q(k):
         labels, pal = quantize(fg, core, k)
         d = fg[core].astype(np.float32) - pal[labels[core]].astype(np.float32)
@@ -933,11 +942,11 @@ def palette_fit(fg: np.ndarray, mask: np.ndarray, max_k: int = 12, tol: float = 
     for k in range(1, max_k + 1):
         r = q(k)
         if r[2] <= tol and r[3] <= med_tol:
-            # segue aumentando k enquanto a mediana ainda cai muito: duas cores parecidas
-            # (ex.: 2 tons de teal em facetas vizinhas) podem ter ficado no mesmo cluster
-            while k < max_k:
+            # segue aumentando k enquanto a mediana ainda cai muito, mas para se já estiver
+            # no piso de ruído (<= 1.2) ou se dividir uma mesma cor em dois tons quase iguais
+            while k < max_k and r[3] > 1.2:
                 n = q(k + 1)
-                if n[3] >= 0.75 * r[3]:
+                if n[3] >= 0.75 * r[3] or _min_pal_de(n[1]) < 5.0:
                     break
                 k, r = k + 1, n
             return r[0], r[1], r[2]
@@ -1006,14 +1015,100 @@ def merge_gradient_regions(fg, regs, inner, tol: float = 5.0, dil: int = 3, edge
     return regs
 
 
+def _trace_soft_region(fg: np.ndarray, regs: list[np.ndarray], idx: int, full: np.ndarray,
+                       inner: np.ndarray, bbox, fits: list[dict], upsample: int = 6,
+                       threshold: float = 0.48, smooth: float = 0.35,
+                       opttolerance: float = 0.35, alphamax: float = 1.0) -> str:
+    """Recupera cobertura sub-pixel (anti-aliasing real do PNG) na fronteira de `regs[idx]`
+    com regiões vizinhas via projeção linear de cor, eliminando degraus de pixel em diagonais
+    e curvas entre cores."""
+    from scipy import ndimage
+
+    x0, y0, x1, y1 = bbox
+    reg_sub = regs[idx][y0:y1, x0:x1]
+    ys, xs = np.nonzero(reg_sub)
+    if len(ys) == 0:
+        return ""
+    pad = 6
+    rx0 = max(0, int(xs.min()) - pad)
+    ry0 = max(0, int(ys.min()) - pad)
+    rx1 = min(reg_sub.shape[1], int(xs.max()) + 1 + pad)
+    ry1 = min(reg_sub.shape[0], int(ys.max()) + 1 + pad)
+
+    sy0, sy1 = y0 + ry0, y0 + ry1
+    sx0, sx1 = x0 + rx0, x0 + rx1
+    fg_c = fg[sy0:sy1, sx0:sx1].astype(np.float32)
+    full_c = full[sy0:sy1, sx0:sx1]
+    reg_c = regs[idx][sy0:sy1, sx0:sx1]
+    soft = reg_c.astype(np.float32)
+
+    # Faixa estreita (±2px) na divisão entre reg_c e outras regiões de frente
+    k2 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    other_fg = full_c & ~reg_c
+    band = (cv2.dilate(reg_c.astype(np.uint8), k2).astype(bool) &
+            cv2.dilate(other_fg.astype(np.uint8), k2).astype(bool) & full_c)
+
+    if band.any():
+        # Mapa de rótulos das regiões no recorte
+        lbl = np.full(reg_c.shape, -1, np.int32)
+        for k_i, r in enumerate(regs):
+            lbl[r[sy0:sy1, sx0:sx1] & full_c] = k_i
+        # Para cada pixel na faixa, descobre qual região vizinha (j != idx) faz fronteira ali
+        _, (ny, nx) = ndimage.distance_transform_edt(~other_fg, return_indices=True)
+        nb_lbl = np.where(lbl != idx, lbl, lbl[ny, nx])
+
+        # Cores representativas por região (mediana para chapados; local para gradientes)
+        n_r = len(regs)
+        flat_col = [None] * n_r
+        for k_i in range(n_r):
+            if fits[k_i]["type"] == "flat":
+                h = fits[k_i]["color"].lstrip("#")
+                flat_col[k_i] = np.array([int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)], np.float32)
+
+        by, bx = np.nonzero(band)
+        j_arr = nb_lbl[by, bx]
+        valid = (j_arr >= 0) & (j_arr != idx)
+        if valid.any():
+            by, bx, j_arr = by[valid], bx[valid], j_arr[valid]
+            I = fg_c[by, bx]
+            # Cor da própria região idx nos pixels da faixa
+            if flat_col[idx] is not None:
+                Ci = np.broadcast_to(flat_col[idx], I.shape)
+            else:
+                bm = np.zeros(fg.shape[:2], bool)
+                bm[sy0 + by, sx0 + bx] = True
+                Ci = _eval_fit_rgb(fits[idx], bm)
+                # _eval_fit_rgb ordena por row-major (by, bx já está em row-major)
+            # Cor da região vizinha j nos pixels da faixa
+            Cj = np.empty_like(I)
+            for j in np.unique(j_arr):
+                sel = j_arr == j
+                if flat_col[j] is not None:
+                    Cj[sel] = flat_col[j]
+                else:
+                    bm = np.zeros(fg.shape[:2], bool)
+                    bm[sy0 + by[sel], sx0 + bx[sel]] = True
+                    Cj[sel] = _eval_fit_rgb(fits[j], bm)
+            d = Ci - Cj
+            d2 = (d * d).sum(-1)
+            good = d2 >= 64.0  # ||Ci - Cj|| >= 8 RGB
+            if good.any():
+                w = np.clip(((I[good] - Cj[good]) * d[good]).sum(-1) / d2[good], 0.0, 1.0)
+                soft[by[good], bx[good]] = w
+
+    return trace_soft_alpha(soft, threshold, upsample, offset=(sx0, sy0), smooth=smooth,
+                            opttolerance=opttolerance, alphamax=alphamax,
+                            turdsize=upsample ** 2 * 4)
+
+
 def add_palette(doc: SvgDoc, fg: np.ndarray, alpha: np.ndarray, bbox, gid: str, labels, palette,
-                upsample: int = 6, min_area: int = 20, opttolerance: float = 0.5,
+                upsample: int = 6, min_area: int = 20, opttolerance: float = 0.35,
                 grad_tol: float = 5.0) -> int:
-    """Logo de cores chapadas: contorno + uma camada por cor (partição completa, sem frestas)."""
+    """Logo de cores chapadas: contorno + uma camada por cor (partição completa, bordas sub-pixel)."""
     x0, y0, x1, y1 = bbox
     a = alpha[y0:y1, x0:x1]
     outline = trace_soft_alpha(a, 0.5, upsample, offset=(x0, y0), smooth=EDGE_SMOOTH,
-                               opttolerance=opttolerance, alphamax=1.1)
+                               opttolerance=opttolerance, alphamax=1.0)
     full = np.zeros(alpha.shape, bool)
     full[y0:y1, x0:x1] = a > 0.5
     labels = clean_labels(labels, min_area=min_area, iterations=2)
@@ -1025,10 +1120,11 @@ def add_palette(doc: SvgDoc, fg: np.ndarray, alpha: np.ndarray, bbox, gid: str, 
     regs = merge_gradient_regions(fg, regs, inner, tol=grad_tol) if grad_tol else regs
     regs.sort(key=lambda r: -r.sum())
     regs = partition_fill(regs, full, margin=3)
-    fills = []
+    fits, fills = [], []
     for i, r in enumerate(regs):  # cada camada: flat / linear / radial (só pixels internos)
         core = _erode(r & inner, 2)
         fit = fit_best(fg, core if core.sum() > 30 else r & full, max_stops=4, tol=1.0)
+        fits.append(fit)
         fills.append(fill_from_fit(doc, fit, f"{gid}-g{i}"))
     cols = fills
     if len(regs) == 1:
@@ -1037,11 +1133,11 @@ def add_palette(doc: SvgDoc, fg: np.ndarray, alpha: np.ndarray, bbox, gid: str, 
     clip = doc.add_clip_path(gid + "-clip", outline)
     doc.add_path(outline, cols[0], id=f"{gid}-base")
     doc._emit(f'<g clip-path="{clip}">'); doc._stack.append("g")
-    for i, (r, c) in enumerate(zip(regs[1:], cols[1:])):
-        # Suavização única (evita arredondar quinas) e limiar 0.46 (evita frestas entre facetas)
-        d = _trace_region(r, bbox, threshold=0.46, upsample=upsample, blur=0.0, smooth=0.45,
-                          opttolerance=opttolerance, alphamax=1.1, turdsize=upsample ** 2 * 4)
+    for i, c in enumerate(cols[1:], start=1):
+        d = _trace_soft_region(fg, regs, i, full, inner, bbox, fits, upsample=upsample,
+                               threshold=0.47, smooth=0.35, opttolerance=opttolerance,
+                               alphamax=1.0)
         if d.strip():
-            doc.add_path(d, c, id=f"{gid}-c{i}")
+            doc.add_path(d, c, id=f"{gid}-c{i - 1}")
     doc._stack.pop(); doc._emit("</g>")
     return len(regs)
